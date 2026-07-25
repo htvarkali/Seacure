@@ -6,10 +6,10 @@ import {
 import handler from "vinext/server/app-router-entry";
 
 interface Env {
-  ASSETS: {
+  ASSETS?: {
     fetch(request: Request): Promise<Response>;
   };
-  IMAGES: {
+  IMAGES?: {
     input(stream: ReadableStream): {
       transform(options: Record<string, unknown>): {
         output(options: {
@@ -32,18 +32,33 @@ const worker = {
 
     if (url.pathname === "/_vinext/image") {
       const allowedWidths = [...DEFAULT_DEVICE_SIZES, ...DEFAULT_IMAGE_SIZES];
+      const imageHandlers = {
+        fetchAsset: (path: string) => {
+          const assetRequest = new Request(new URL(path, request.url));
+          return env.ASSETS?.fetch(assetRequest) ?? fetch(assetRequest);
+        },
+        ...(env.IMAGES
+          ? {
+              transformImage: async (
+                body: ReadableStream,
+                {
+                  width,
+                  format,
+                  quality,
+                }: { width: number; format: string; quality: number },
+              ) => {
+                const result = await env.IMAGES!.input(body)
+                  .transform(width > 0 ? { width } : {})
+                  .output({ format, quality });
+                return result.response();
+              },
+            }
+          : {}),
+      };
+
       return handleImageOptimization(
         request,
-        {
-          fetchAsset: (path) =>
-            env.ASSETS.fetch(new Request(new URL(path, request.url))),
-          transformImage: async (body, { width, format, quality }) => {
-            const result = await env.IMAGES.input(body)
-              .transform(width > 0 ? { width } : {})
-              .output({ format, quality });
-            return result.response();
-          },
-        },
+        imageHandlers,
         allowedWidths,
       );
     }

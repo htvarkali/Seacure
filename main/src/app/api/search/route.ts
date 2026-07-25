@@ -1,134 +1,226 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+import {
+  DEFAULT_UPSTREAM_TIMEOUT_MS,
+  isTimeoutError,
+  jsonError,
+  retryAfterHeaders,
+  upstreamErrorStatus,
+} from "../_lib/http";
 
-const SKETCHFAB_API_URL = 'https://api.sketchfab.com/v3/search';
-const SKETCHFAB_API_KEY = process.env.SKETCHFAB_API_KEY;
+const SKETCHFAB_SEARCH_URL = "https://api.sketchfab.com/v3/search";
+const MAX_QUERY_LENGTH = 100;
+
+interface SketchfabTag {
+  name?: unknown;
+  slug?: unknown;
+}
+
+interface SketchfabThumbnail {
+  url?: unknown;
+  width?: unknown;
+  size?: unknown;
+}
 
 interface SketchfabModel {
+  uid?: unknown;
+  name?: unknown;
+  description?: unknown;
+  thumbnails?: {
+    images?: unknown;
+  };
+  downloadable?: unknown;
+  isDownloadable?: unknown;
+  tags?: unknown;
+}
+
+interface NormalizedModel {
   uid: string;
   name: string;
   description?: string;
-  thumbnails?: {
-    images: Array<{
-      url: string;
-      size: number;
-    }>;
-  };
-  downloadable?: boolean;
-  isDownloadable?: boolean;
-  tags?: any[]; // Accept any type, not just strings
+  thumbnail?: string;
+  tags: string[];
+  downloadable: boolean;
 }
 
-interface SketchfabResponse {
-  results: SketchfabModel[];
-  total: number;
+function normalizeTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.flatMap((tag) => {
+    if (typeof tag === "string" && tag.trim()) return [tag.trim()];
+    if (!tag || typeof tag !== "object") return [];
+
+    const candidate = tag as SketchfabTag;
+    if (typeof candidate.name === "string" && candidate.name.trim()) {
+      return [candidate.name.trim()];
+    }
+    if (typeof candidate.slug === "string" && candidate.slug.trim()) {
+      return [candidate.slug.trim()];
+    }
+    return [];
+  });
 }
 
-function getThumbnail(model: SketchfabModel): string | undefined {
-  if (model?.thumbnails?.images?.[0]?.url) {
-    return model.thumbnails.images[0].url;
+function getThumbnail(value: unknown): string | undefined {
+  if (!Array.isArray(value)) return undefined;
+
+  const images = value
+    .filter(
+      (image): image is SketchfabThumbnail =>
+        Boolean(image) && typeof image === "object",
+    )
+    .filter((image) => typeof image.url === "string");
+
+  const preferred =
+    images.find(
+      (image) => typeof image.width === "number" && image.width >= 512,
+    ) ?? images[0];
+
+  return typeof preferred?.url === "string" ? preferred.url : undefined;
+}
+
+function normalizeModel(model: SketchfabModel): NormalizedModel | null {
+  if (typeof model.uid !== "string" || typeof model.name !== "string") {
+    return null;
   }
-  return undefined;
+
+  const downloadable =
+    model.downloadable === true || model.isDownloadable === true;
+  if (!downloadable) return null;
+
+  return {
+    uid: model.uid,
+    name: model.name,
+    ...(typeof model.description === "string"
+      ? { description: model.description }
+      : {}),
+    ...(getThumbnail(model.thumbnails?.images)
+      ? { thumbnail: getThumbnail(model.thumbnails?.images) }
+      : {}),
+    tags: normalizeTags(model.tags),
+    downloadable,
+  };
 }
 
-// Score: 3 - exact, 2 - startsWith, 1 - tag, 0 - fallback/partial
-function scoreModel(model: SketchfabModel, keyword: string): number {
-  const lname = model.name?.toLowerCase() ?? "";
-  const keywordInTags = Array.isArray(model.tags)
-    ? model.tags.some(t => typeof t === "string" && t.toLowerCase() === keyword)
-    : false;
-
-  if (lname === keyword) return 3;
-  if (lname.startsWith(keyword)) return 2;
-  if (keywordInTags) return 1;
+// Score: 3 = exact, 2 = starts with, 1 = exact tag, 0 = fallback.
+function scoreModel(model: NormalizedModel, keyword: string): number {
+  const name = model.name.toLowerCase();
+  if (name === keyword) return 3;
+  if (name.startsWith(keyword)) return 2;
+  if (model.tags.some((tag) => tag.toLowerCase() === keyword)) return 1;
   return 0;
 }
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const query = searchParams.get('q');
+  const query = request.nextUrl.searchParams.get("q")?.trim() ?? "";
+
   if (!query) {
-    return NextResponse.json({ error: 'Query parameter is required' }, { status: 400 });
+    return jsonError("Query parameter is required", 400, {
+      code: "INVALID_QUERY",
+    });
+  }
+  if (query.length > MAX_QUERY_LENGTH) {
+    return jsonError(
+      `Query must be ${MAX_QUERY_LENGTH} characters or fewer`,
+      400,
+      { code: "INVALID_QUERY" },
+    );
   }
 
-  if (!SKETCHFAB_API_KEY) {
-    console.error('SKETCHFAB_API_KEY is missing in environment variables');
-    return NextResponse.json({ error: 'Sketchfab API key is not configured' }, { status: 500 });
-  }
+  const searchUrl = new URL(SKETCHFAB_SEARCH_URL);
+  searchUrl.searchParams.set("type", "models");
+  searchUrl.searchParams.set("q", query);
+  searchUrl.searchParams.set("downloadable", "true");
+  searchUrl.searchParams.set("staffpicked", "false");
+  searchUrl.searchParams.set("sort_by", "-relevance");
+  searchUrl.searchParams.set("count", "10");
+  searchUrl.searchParams.set("max_face_count", "100000");
+  searchUrl.searchParams.set("min_face_count", "100");
+  searchUrl.searchParams.set("available_archive_type", "glb");
 
   try {
-    const searchUrl = new URL(SKETCHFAB_API_URL);
-    searchUrl.searchParams.set('type', 'models');
-    searchUrl.searchParams.set('q', query);
-    searchUrl.searchParams.set('downloadable', 'true');
-    searchUrl.searchParams.set('staffpicked', 'false');
-    searchUrl.searchParams.set('sort_by', '-relevance');
-    searchUrl.searchParams.set('per_page', '10');
-    
-    // Filter for lower poly models to avoid explosion mess
-    // 100k faces max usually keeps object count reasonable
-    searchUrl.searchParams.set('max_face_count', '100000'); 
-    searchUrl.searchParams.set('min_face_count', '100'); // Avoid tiny junk
-
-
-    const response = await fetch(searchUrl.toString(), {
-      headers: {
-        'Authorization': `Token ${SKETCHFAB_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
+    const response = await fetch(searchUrl, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(DEFAULT_UPSTREAM_TIMEOUT_MS),
     });
-    
-    // Log raw response text for debugging if it fails
+
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('Sketchfab API Error:', response.status, errorText);
-      return NextResponse.json({ error: 'Sketchfab API error', details: errorText }, { status: response.status });
+      const status = upstreamErrorStatus(response.status);
+      return jsonError(
+        status === 404
+          ? "No Sketchfab models found"
+          : "Sketchfab search is temporarily unavailable",
+        status,
+        {
+          code: "SKETCHFAB_UPSTREAM_ERROR",
+          headers: retryAfterHeaders(response),
+        },
+      );
     }
 
-    const data: SketchfabResponse = await response.json();
-    console.log('Sketchfab Search Response:', JSON.stringify(data, null, 2));
-
-    if (!data.results) {
-        console.error('Unexpected Sketchfab response format:', data);
-        return NextResponse.json({ error: 'Invalid response from Sketchfab', details: data }, { status: 500 });
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object") {
+      return jsonError("Sketchfab returned an invalid response", 502, {
+        code: "INVALID_UPSTREAM_RESPONSE",
+      });
     }
 
-    const downloadableModels = data.results.filter((model: SketchfabModel) =>
-      model.downloadable === true || model.isDownloadable === true
-    );
+    const results = (payload as { results?: unknown }).results;
+    if (!Array.isArray(results)) {
+      return jsonError("Sketchfab returned an invalid response", 502, {
+        code: "INVALID_UPSTREAM_RESPONSE",
+      });
+    }
+
+    const downloadableModels = results
+      .filter(
+        (model): model is SketchfabModel =>
+          Boolean(model) && typeof model === "object",
+      )
+      .map(normalizeModel)
+      .filter((model): model is NormalizedModel => model !== null);
+
     if (!downloadableModels.length) {
-      return NextResponse.json({ error: 'No downloadable models found for this search' }, { status: 404 });
+      return jsonError("No downloadable models found for this search", 404, {
+        code: "NO_MODELS_FOUND",
+      });
     }
 
-    const strictKeyword = query.trim().toLowerCase();
-
-    // Score and sort models by exactness
+    const keyword = query.toLowerCase();
     const scored = downloadableModels
-      .map(m => ({ model: m, score: scoreModel(m, strictKeyword) }))
-      .sort((a, b) => b.score - a.score);
+      .map((model) => ({ model, score: scoreModel(model, keyword) }))
+      .sort((left, right) => right.score - left.score);
 
     const topScore = scored[0].score;
-    const bestMatches = scored.filter(x => x.score === topScore).map(x => x.model);
+    const bestMatches = scored
+      .filter(({ score }) => score === topScore)
+      .map(({ model }) => model);
+    const selectedModel =
+      bestMatches.find((model) => model.thumbnail) ?? bestMatches[0];
 
-    // Pick the best match (with thumbnail etc.)
-    const selectedModel = bestMatches.find(
-      m => m.uid && m.name && getThumbnail(m)
-    ) || downloadableModels[0];
-
-    return NextResponse.json({
-      uid: selectedModel.uid,
-      name: selectedModel.name,
-      description: selectedModel.description,
-      thumbnail: getThumbnail(selectedModel),
-      bestMatches: bestMatches.map(m => ({
-        uid: m.uid,
-        name: m.name,
-        thumbnail: getThumbnail(m),
-      })),
-      tags: selectedModel.tags,
-      downloadable: selectedModel.downloadable ?? selectedModel.isDownloadable,
-      matchType: topScore, // 3 = exact, 2 = startsWith, 1 = tag, 0 = fallback
+    return NextResponse.json(
+      {
+        ...selectedModel,
+        bestMatches: bestMatches.map(({ uid, name, thumbnail }) => ({
+          uid,
+          name,
+          thumbnail,
+        })),
+        matchType: topScore,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=300, stale-while-revalidate=300",
+        },
+      },
+    );
+  } catch (error: unknown) {
+    if (isTimeoutError(error)) {
+      return jsonError("Sketchfab search timed out", 504, {
+        code: "SKETCHFAB_TIMEOUT",
+      });
+    }
+    return jsonError("Sketchfab search is temporarily unavailable", 502, {
+      code: "SKETCHFAB_NETWORK_ERROR",
     });
-  } catch (error) {
-    return NextResponse.json({ error: 'Failed to search Sketchfab models', details: error instanceof Error ? error.message : 'Unknown error' }, { status: 500 });
   }
 }

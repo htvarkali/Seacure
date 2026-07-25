@@ -61,12 +61,25 @@ OPENROUTER_API_KEY=your_openrouter_key
 SKETCHFAB_API_KEY=your_sketchfab_key
 
 # Optional
-OPENROUTER_MODEL=google/gemini-2.0-flash-exp:free
-NEXT_PUBLIC_PRODUCTION_DEMO=true
+OPENROUTER_MODEL=google/gemini-2.5-flash
+OPENROUTER_IMAGE_MODEL=google/gemini-2.5-flash-image
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_PRODUCTION_DEMO=true
 ```
 
-Do not commit secrets.
+Search, model details, the built-in catalogue, and the simulation work without
+secrets. `SKETCHFAB_API_KEY` is only required for temporary model download
+archives, while `OPENROUTER_API_KEY` enables live AI analysis. Do not commit
+secrets. Set `NEXT_PUBLIC_PRODUCTION_DEMO=false` when enabling live AI in the
+viewer. See [ENV_SETUP.md](./ENV_SETUP.md) for deployment and verification details.
+
+### API verification
+
+```bash
+npm run test:api
+curl http://localhost:3000/api/health
+curl "http://localhost:3000/api/search?q=drone"
+```
 
 ## Project Structure
 
@@ -84,6 +97,7 @@ main/
 │   ├── components/
 │   └── lib/
 ├── worker/                     # Cloudflare worker entry point
+├── tests/                      # Backend route regression tests
 ├── .openai/hosting.json        # Sites project configuration
 ├── vite.config.ts
 └── package.json

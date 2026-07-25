@@ -28,7 +28,7 @@ export default function PlaybackControls({
   elapsedTime,
 }: PlaybackControlsProps) {
   return (
-    <div className="h-14 bg-[#0a0a0a] border-t border-white/10 flex items-center px-4 gap-4">
+    <div className="h-14 shrink-0 bg-[#0a0a0a] border-t border-white/10 flex items-center px-4 gap-4">
       {/* Restart */}
       <button
         onClick={onRestart}

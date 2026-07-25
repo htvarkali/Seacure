@@ -10,6 +10,7 @@ import {
 
 interface CommandDashboardProps {
   assetId: string;
+  isPlaying: boolean;
   elapsedTime: number;
   progress: number;
   events: TimelineEvent[];
@@ -24,6 +25,7 @@ function formatTime(seconds: number): string {
 
 export default function CommandDashboard({
   assetId,
+  isPlaying,
   elapsedTime,
   progress,
   events,
@@ -46,7 +48,7 @@ export default function CommandDashboard({
   const threatLevel = recentThreat?.data?.threatLevel || 'low';
 
   return (
-    <div className="h-full flex flex-col bg-[#0a0a0a] text-[#E5E6DA] overflow-hidden text-sm">
+    <div className="h-full min-h-0 flex flex-col bg-[#0a0a0a] text-[#E5E6DA] overflow-y-auto text-sm">
       {/* Mission Clock & Threat Level */}
       <div className="p-3 border-b border-white/10 flex items-center justify-between">
         <div>
@@ -114,7 +116,7 @@ export default function CommandDashboard({
             </div>
             <div className="flex justify-between">
               <span className="opacity-60">Cost</span>
-              <span className="font-mono text-[#F59E0B]">${missionCost.toLocaleString()}k</span>
+              <span className="font-mono text-[#F59E0B]">${missionCost.toLocaleString()}</span>
             </div>
           </div>
         </div>
@@ -154,7 +156,9 @@ export default function CommandDashboard({
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-xs font-bold truncate">{asset?.name || 'Unknown Asset'}</div>
-            <div className="text-[9px] text-[#10B981] uppercase">Active</div>
+            <div className={`text-[9px] uppercase ${isPlaying || progress >= 1 ? 'text-[#10B981]' : 'text-white/50'}`}>
+              {progress >= 1 ? 'Complete' : isPlaying ? 'Running' : 'Paused'}
+            </div>
           </div>
           <div className="text-right text-xs">
             <div className="font-mono">{heading.toString().padStart(3, '0')}°</div>

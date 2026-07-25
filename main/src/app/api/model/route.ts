@@ -1,91 +1,121 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
+import {
+  DEFAULT_UPSTREAM_TIMEOUT_MS,
+  isTimeoutError,
+  jsonError,
+  retryAfterHeaders,
+  SKETCHFAB_UID_PATTERN,
+  upstreamErrorStatus,
+} from "../_lib/http";
 
-const SKETCHFAB_API_URL = 'https://api.sketchfab.com/v3/models';
-const SKETCHFAB_API_KEY = process.env.SKETCHFAB_API_KEY;
+const SKETCHFAB_MODELS_URL = "https://api.sketchfab.com/v3/models";
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === "string" ? value : undefined;
+}
+
+function booleanValue(value: unknown): boolean | undefined {
+  return typeof value === "boolean" ? value : undefined;
+}
+
+function objectValue(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
 
 export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const uid = searchParams.get('uid');
+  const uid = request.nextUrl.searchParams.get("uid")?.trim() ?? "";
 
   if (!uid) {
-    return NextResponse.json(
-      { error: 'Model UID is required' },
-      { status: 400 }
-    );
+    return jsonError("Model UID is required", 400, {
+      code: "INVALID_MODEL_UID",
+    });
   }
-
-  if (!SKETCHFAB_API_KEY) {
-    return NextResponse.json(
-      { error: 'Sketchfab API key is not configured' },
-      { status: 500 }
-    );
+  if (!SKETCHFAB_UID_PATTERN.test(uid)) {
+    return jsonError("Model UID is invalid", 400, {
+      code: "INVALID_MODEL_UID",
+    });
   }
 
   try {
-    console.log('🔍 Getting model details for UID:', uid);
-
-    // Get model details including download URLs
-    const modelUrl = `${SKETCHFAB_API_URL}/${uid}`;
-    console.log('📡 Request URL:', modelUrl);
-
-    const response = await fetch(modelUrl, {
-      headers: {
-        'Authorization': `Token ${SKETCHFAB_API_KEY}`,
-        'Content-Type': 'application/json',
+    const response = await fetch(
+      `${SKETCHFAB_MODELS_URL}/${encodeURIComponent(uid)}`,
+      {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(DEFAULT_UPSTREAM_TIMEOUT_MS),
       },
-    });
-
-    console.log('📊 Model response status:', response.status);
+    );
 
     if (!response.ok) {
-      const errorText = await response.text();
-      console.error('❌ Model API Error:', errorText);
-      throw new Error(`Sketchfab model API error: ${response.status} - ${errorText}`);
+      const status = upstreamErrorStatus(response.status);
+      return jsonError(
+        status === 404
+          ? "Sketchfab model not found"
+          : "Sketchfab model service is temporarily unavailable",
+        status,
+        {
+          code: "SKETCHFAB_UPSTREAM_ERROR",
+          headers: retryAfterHeaders(response),
+        },
+      );
     }
 
-    const modelData = await response.json();
-    console.log('🔍 Full API response:', JSON.stringify(modelData, null, 2));
-        
-        // Check for download options
-        if (modelData.isDownloadable) {
-          console.log('✅ Model is downloadable!');
-          console.log('📥 Download options:', modelData.downloadOptions);
-        } else {
-          console.log('❌ Model is not downloadable');
-        }
-        
-        // Log all available URLs
-        console.log('🔗 Available URLs:');
-        console.log('- Embed URL:', modelData.embedUrl);
-        console.log('- Viewer URL:', modelData.viewerUrl);
-        console.log('- Thumbnails:', modelData.thumbnails);
-        
-        // Check if there are any download-related fields
-        console.log('🔍 All response keys:', Object.keys(modelData));
-        
-        return NextResponse.json({
-          uid: modelData.uid,
-          name: modelData.name,
-          description: modelData.description,
-          embedUrl: modelData.embedUrl,
-          viewerUrl: modelData.viewerUrl,
-          thumbnails: modelData.thumbnails,
-          isDownloadable: modelData.isDownloadable,
-          downloadOptions: modelData.downloadOptions,
-          allUrls: {
-            embedUrl: modelData.embedUrl,
-            viewerUrl: modelData.viewerUrl,
-            // Look for any other URL fields
-            ...(modelData.gltfUrl && { gltfUrl: modelData.gltfUrl }),
-            ...(modelData.objUrl && { objUrl: modelData.objUrl }),
-            ...(modelData.fbxUrl && { fbxUrl: modelData.fbxUrl }),
-          }
-        });
-  } catch (error) {
-    console.error('❌ Model fetch error:', error);
+    const payload: unknown = await response.json();
+    const model = objectValue(payload);
+    if (!model || typeof model.uid !== "string" || typeof model.name !== "string") {
+      return jsonError("Sketchfab returned an invalid response", 502, {
+        code: "INVALID_UPSTREAM_RESPONSE",
+      });
+    }
+
+    const user = objectValue(model.user);
+    const license = objectValue(model.license);
+
     return NextResponse.json(
-      { error: 'Failed to fetch model details', details: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
+      {
+        uid: model.uid,
+        name: model.name,
+        description: stringValue(model.description),
+        embedUrl: stringValue(model.embedUrl),
+        viewerUrl: stringValue(model.viewerUrl),
+        thumbnails: model.thumbnails,
+        isDownloadable: booleanValue(model.isDownloadable) ?? false,
+        archives: objectValue(model.archives) ?? {},
+        user: user
+          ? {
+              uid: stringValue(user.uid),
+              username: stringValue(user.username),
+              displayName: stringValue(user.displayName),
+              profileUrl: stringValue(user.profileUrl),
+            }
+          : undefined,
+        license: license
+          ? {
+              uid: stringValue(license.uid),
+              label: stringValue(license.label),
+              fullName: stringValue(license.fullName),
+              requirements: stringValue(license.requirements),
+              url: stringValue(license.url),
+            }
+          : undefined,
+      },
+      {
+        headers: {
+          "Cache-Control": "public, max-age=300, stale-while-revalidate=300",
+        },
+      },
+    );
+  } catch (error: unknown) {
+    if (isTimeoutError(error)) {
+      return jsonError("Sketchfab model request timed out", 504, {
+        code: "SKETCHFAB_TIMEOUT",
+      });
+    }
+    return jsonError(
+      "Sketchfab model service is temporarily unavailable",
+      502,
+      { code: "SKETCHFAB_NETWORK_ERROR" },
     );
   }
 }

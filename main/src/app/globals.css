@@ -121,6 +121,7 @@
   html {
     background-color: #0a0a0a;
     overflow-x: hidden;
+    scroll-behavior: smooth;
   }
   body {
     @apply bg-background text-foreground;

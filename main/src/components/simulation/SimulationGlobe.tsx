@@ -7,10 +7,10 @@ import { POINTS_OF_INTEREST, TRADE_ROUTES, PATROL_PATH } from '@/lib/simulation-
 
 interface SimulationGlobeProps {
   progress: number; // 0 to 1
-  isPlaying: boolean;
+  restartVersion: number;
 }
 
-export default function SimulationGlobe({ progress, isPlaying }: SimulationGlobeProps) {
+export default function SimulationGlobe({ progress, restartVersion }: SimulationGlobeProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const assetMarkerRef = useRef<THREE.Mesh | null>(null);
@@ -24,9 +24,11 @@ export default function SimulationGlobe({ progress, isPlaying }: SimulationGlobe
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
+    const width = Math.max(container.clientWidth, 1);
+    const height = Math.max(container.clientHeight, 1);
     const camera = new THREE.PerspectiveCamera(
       45,
-      container.clientWidth / container.clientHeight,
+      width / height,
       0.1,
       1000
     );
@@ -36,8 +38,22 @@ export default function SimulationGlobe({ progress, isPlaying }: SimulationGlobe
     camera.position.set(targetX * 2.2, targetY * 2.2 + 0.3, targetZ * 2.2);
     camera.lookAt(targetX, targetY, targetZ);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch {
+      const fallback = document.createElement('div');
+      fallback.className = 'h-full flex items-center justify-center p-6 text-center text-sm text-white/60';
+      fallback.textContent = '3D globe rendering is unavailable in this browser. Mission controls and telemetry remain available.';
+      fallback.setAttribute('role', 'status');
+      container.replaceChildren(fallback);
+      return () => {
+        if (container.contains(fallback)) {
+          container.removeChild(fallback);
+        }
+      };
+    }
+    renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setClearColor(0x0a0a0a, 1);
     container.appendChild(renderer.domElement);
@@ -152,15 +168,19 @@ export default function SimulationGlobe({ progress, isPlaying }: SimulationGlobe
 
     // Resize handler
     const handleResize = () => {
-      if (!container) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const nextWidth = Math.max(container.clientWidth, 1);
+      const nextHeight = Math.max(container.clientHeight, 1);
+      camera.aspect = nextWidth / nextHeight;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(nextWidth, nextHeight);
     };
     window.addEventListener('resize', handleResize);
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
 
     return () => {
       window.removeEventListener('resize', handleResize);
+      resizeObserver.disconnect();
       cancelAnimationFrame(animationId);
 
       // Dispose textures
@@ -221,9 +241,19 @@ export default function SimulationGlobe({ progress, isPlaying }: SimulationGlobe
     trailRef.current.geometry = trailGeo;
   }, [progress]);
 
+  useEffect(() => {
+    trailPointsRef.current = [];
+    if (trailRef.current) {
+      trailRef.current.geometry.dispose();
+      trailRef.current.geometry = new THREE.BufferGeometry();
+    }
+  }, [restartVersion]);
+
   return (
     <div
       ref={containerRef}
+      role="region"
+      aria-label="3D globe showing the Canadian Arctic patrol route"
       className="w-full h-full"
       style={{ background: 'radial-gradient(ellipse at center, #1a3a5c 0%, #0a0a0a 70%)' }}
     />

@@ -1,10 +1,10 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { Zap, Scan, Box, Cpu, Activity, Search, FileText, CheckCircle, ChevronRight, Users, Fuel, DollarSign, Wrench, Gauge, Navigation } from 'lucide-react';
+import { Zap, Scan, Box, Cpu, Activity, Search, FileText, CheckCircle, Users, Fuel, DollarSign, Wrench, Gauge, Navigation } from 'lucide-react';
 import { VehicleStats } from '@/lib/demo-config';
 
 interface AIInferenceLoaderProps {
@@ -48,15 +48,19 @@ export default function AIInferenceLoader({
   const ghostMaterialRef = useRef<THREE.MeshStandardMaterial | null>(null);
 
   // Collect all meshes
-  const allMeshes = allObjects.flatMap(obj => {
-    const meshes: THREE.Mesh[] = [];
-    obj.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh) {
-        meshes.push(child as THREE.Mesh);
-      }
-    });
-    return meshes;
-  });
+  const allMeshes = useMemo(
+    () =>
+      allObjects.flatMap((obj) => {
+        const meshes: THREE.Mesh[] = [];
+        obj.traverse((child) => {
+          if ((child as THREE.Mesh).isMesh) {
+            meshes.push(child as THREE.Mesh);
+          }
+        });
+        return meshes;
+      }),
+    [allObjects]
+  );
 
   // Initialize Materials
   useEffect(() => {
@@ -108,7 +112,7 @@ export default function AIInferenceLoader({
 
   // Scanning Logic
   useEffect(() => {
-    if (allMeshes.length === 0) return;
+    if (shouldClose || allMeshes.length === 0) return;
 
     const scanInterval = setInterval(() => {
       setCurrentScanningIndex((prev) => {
@@ -137,7 +141,7 @@ export default function AIInferenceLoader({
     }, 800);
 
     return () => clearInterval(scanInterval);
-  }, [allMeshes]);
+  }, [allMeshes, shouldClose]);
 
   // Controls - Auto Rotate
   useEffect(() => {
@@ -168,6 +172,8 @@ export default function AIInferenceLoader({
 
   // Progress & Stages
   useEffect(() => {
+    if (shouldClose) return;
+
     const stageInterval = setInterval(() => {
       setCurrentStage((prev) => (prev < STAGES.length - 1 ? prev + 1 : prev));
     }, 1200);
@@ -184,36 +190,38 @@ export default function AIInferenceLoader({
       clearInterval(stageInterval);
       clearInterval(progressInterval);
     };
-  }, []);
+  }, [shouldClose]);
 
   // Completion
   useEffect(() => {
-    if (shouldClose) {
-      setProgress(100);
-      setCurrentStage(STAGES.length - 1);
-      
-      allMeshes.forEach((mesh) => {
-        const original = originalMaterialsRef.current.get(mesh);
-        if (original) {
-          mesh.material = original;
-        }
-      });
+    if (!shouldClose) return;
 
-      setTimeout(() => {
-        if (onFinished) onFinished();
-      }, 600);
-    }
+    setProgress(100);
+    setCurrentStage(STAGES.length - 1);
+    allMeshes.forEach((mesh) => {
+      const original = originalMaterialsRef.current.get(mesh);
+      if (original) {
+        mesh.material = original;
+      }
+    });
+
+    const finishTimer = window.setTimeout(() => {
+      onFinished?.();
+    }, 600);
+    return () => window.clearTimeout(finishTimer);
   }, [shouldClose, onFinished, allMeshes]);
 
   // Unmount Cleanup
   useEffect(() => {
+    const originalMaterials = originalMaterialsRef.current;
     return () => {
       allMeshes.forEach((mesh) => {
-        const original = originalMaterialsRef.current.get(mesh);
+        const original = originalMaterials.get(mesh);
         if (original) {
           mesh.material = original;
         }
       });
+      originalMaterials.clear();
     };
   }, [allMeshes]);
 

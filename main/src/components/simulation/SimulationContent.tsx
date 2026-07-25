@@ -11,24 +11,18 @@ interface SimulationContentProps {
 }
 
 export default function SimulationContent({ assetId }: SimulationContentProps) {
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(true);
   const [elapsedTime, setElapsedTime] = useState(0);
   const [speed, setSpeed] = useState(1);
-  const [currentEventIndex, setCurrentEventIndex] = useState(-1);
+  const [restartVersion, setRestartVersion] = useState(0);
 
   const progress = Math.min(elapsedTime / SIMULATION_DURATION, 1);
-
-  // Update current event based on elapsed time
-  useEffect(() => {
-    const newEventIndex = SIMULATION_TIMELINE.findIndex(
-      (event, idx) =>
-        event.time <= elapsedTime &&
-        (idx === SIMULATION_TIMELINE.length - 1 || SIMULATION_TIMELINE[idx + 1].time > elapsedTime)
-    );
-    if (newEventIndex !== currentEventIndex) {
-      setCurrentEventIndex(newEventIndex);
-    }
-  }, [elapsedTime, currentEventIndex]);
+  const currentEventIndex = SIMULATION_TIMELINE.findIndex(
+    (event, index) =>
+      event.time <= elapsedTime &&
+      (index === SIMULATION_TIMELINE.length - 1 ||
+        SIMULATION_TIMELINE[index + 1].time > elapsedTime)
+  );
 
   // Playback loop
   useEffect(() => {
@@ -52,15 +46,15 @@ export default function SimulationContent({ assetId }: SimulationContentProps) {
     if (elapsedTime >= SIMULATION_DURATION) {
       // Restart if at end
       setElapsedTime(0);
-      setCurrentEventIndex(-1);
+      setRestartVersion((version) => version + 1);
     }
     setIsPlaying((prev) => !prev);
   }, [elapsedTime]);
 
   const handleRestart = useCallback(() => {
     setElapsedTime(0);
-    setCurrentEventIndex(-1);
     setIsPlaying(false);
+    setRestartVersion((version) => version + 1);
   }, []);
 
   const handleSpeedChange = useCallback((newSpeed: number) => {
@@ -68,11 +62,11 @@ export default function SimulationContent({ assetId }: SimulationContentProps) {
   }, []);
 
   return (
-    <div className="flex-1 flex flex-col">
-      <div className="flex-1 flex">
+    <div className="flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 grid grid-cols-1 grid-rows-[minmax(320px,55vh)_minmax(640px,auto)] overflow-y-auto lg:grid-cols-[70%_30%] lg:grid-rows-1 lg:overflow-hidden">
         {/* Globe View - 70% */}
-        <div className="w-[70%] relative">
-          <SimulationGlobe progress={progress} isPlaying={isPlaying} />
+        <div className="relative min-h-0">
+          <SimulationGlobe progress={progress} restartVersion={restartVersion} />
 
           {/* Globe overlay info */}
           <div className="absolute top-4 left-4 text-[10px] uppercase tracking-wider text-white/50">
@@ -137,9 +131,10 @@ export default function SimulationContent({ assetId }: SimulationContentProps) {
         </div>
 
         {/* Dashboard - 30% */}
-        <div className="w-[30%] border-l border-white/10">
+        <div className="min-h-0 border-t border-white/10 lg:border-t-0 lg:border-l">
           <CommandDashboard
             assetId={assetId}
+            isPlaying={isPlaying}
             elapsedTime={elapsedTime}
             progress={progress}
             events={SIMULATION_TIMELINE}

@@ -1,30 +1,14 @@
 'use client';
 
-import React from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { useState } from 'react';
 import { motion } from 'framer-motion';
 
 const CubeViewer = dynamic(() => import('@/components/CubeViewer'), { ssr: false });
 const AnimatedWave = dynamic(() => import('@/components/AnimatedWave'), { ssr: false });
-const Globe = dynamic(() => import('@/components/Globe'), { ssr: false });
 const AnimatedShipEntry = dynamic(() => import('@/components/AnimatedShipEntry'), { ssr: false });
 
 export default function Home() {
-  const [showMobileModal, setShowMobileModal] = useState(false);
-
-  const handleLaunchDemoClick = (
-    e?: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>
-  ) => {
-    if (typeof window === 'undefined') return;
-    // Only intercept navigation on smaller screens
-    if (window.innerWidth < 1024) {
-      e?.preventDefault();
-      setShowMobileModal(true);
-    }
-  };
-
   // Animation variants
   const fadeInUp = {
     hidden: { opacity: 0, y: 40 },
@@ -32,23 +16,6 @@ export default function Home() {
       opacity: 1,
       y: 0,
       transition: { duration: 0.6 }
-    }
-  };
-
-  const fadeInDown = {
-    hidden: { opacity: 0, y: -40 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.6 }
-    }
-  };
-
-  const fadeIn = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: { duration: 0.8 }
     }
   };
 
@@ -73,27 +40,24 @@ export default function Home() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#0a0a0a] text-[#E5E6DA] font-mono flex flex-col overflow-x-hidden">
+    <div className="relative min-h-screen scroll-smooth bg-[#0a0a0a] text-[#E5E6DA] font-mono flex flex-col overflow-x-hidden">
       {/* Global Grid Overlay */}
       <div className="fixed inset-0 pointer-events-none z-50" style={{
         backgroundImage: 'linear-gradient(rgba(255, 255, 255, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.1) 1px, transparent 1px)',
         backgroundSize: '30px 30px'
       }}></div>
 
-      {/* Hero Section with Blue Gradient */}
-      <div className="relative z-10" style={{
+      <main>
+        {/* Hero Section with Blue Gradient */}
+        <div className="relative z-10" style={{
         backgroundImage: 'radial-gradient(ellipse at 70% 40%, #1a6b7c 0%, #155a6c 20%, #12445a 40%, #0e3048 55%, #0c2240 70%, #0a1832 85%, #08122a 100%)',
         backgroundColor: '#08122a'
       }}>
         {/* Ship - Absolute positioned on its own layer */}
         <AnimatedShipEntry className="hidden lg:block absolute top-0 left-0 w-[90vw] h-[180%] -translate-x-[40%] -translate-y-[30%] z-30 pointer-events-none" />
 
-        {/* Navigation Header */}
-        <nav className="px-0 h-8 flex justify-between items-center relative z-20">
-        </nav>
-
         {/* Main Content Grid */}
-        <main className="flex-1 grid grid-cols-12 min-h-[70vh] relative z-10">
+        <div className="flex-1 grid grid-cols-12 min-h-[70vh] relative z-10">
 
           {/* Left Sidebar (Empty/Decor) */}
           <div className="hidden lg:block col-span-5 relative">
@@ -110,16 +74,16 @@ export default function Home() {
               variants={staggerContainer}
             >
 
-              <motion.h2
-                className="text-5xl lg:text-7xl mr-56 font-medium leading-none tracking-tight text-[#E5E6DA]"
+              <motion.h1
+                className="text-5xl lg:text-7xl lg:mr-56 font-medium leading-none tracking-tight text-[#E5E6DA]"
                 style={{ fontFamily: "'Orbitron', sans-serif" }}
                 variants={staggerItem}
               >
                 Seacure
-              </motion.h2>
+              </motion.h1>
 
               <motion.p
-                className="text-sm lg:text-lg font-latos mr-56 opacity-70 max-w-lg lg:max-w-2xl leading-relaxed"
+                className="text-sm lg:text-lg font-latos lg:mr-56 opacity-70 max-w-lg lg:max-w-2xl leading-relaxed"
                 variants={staggerItem}
               >
                 Real-time 3D wireframe analysis for rapid identification of enemy vehicles, aircraft, and weapon systems using AI-driven component recognition.
@@ -145,8 +109,7 @@ export default function Home() {
                 <div className="corner-arrows-wrapper w-full sm:w-auto mb-2 sm:mb-0">
                   <Link
                     href="/dashboard"
-                    className="corner-arrows-button w-full sm:w-auto px-12 mr-56 py-4 bg-white/10 backdrop-blur-md border border-white/20 text-[#E5E6DA] text-sm uppercase font-bold hover:bg-white/20 hover:text-white transition-all duration-300 text-center sm:text-left block"
-                    onClick={handleLaunchDemoClick}
+                    className="corner-arrows-button w-full sm:w-auto px-12 lg:mr-56 py-4 bg-white/10 backdrop-blur-md border border-white/20 text-[#E5E6DA] text-sm uppercase font-bold hover:bg-white/20 hover:text-white transition-all duration-300 text-center sm:text-left block"
                   >
                     <span className="corner-arrows-top-right"></span>
                     <span className="corner-arrows-bottom-left"></span>
@@ -157,11 +120,11 @@ export default function Home() {
             </motion.div>
           </div>
 
-        </main>
+        </div>
 
         {/* Animated Wave Divider */}
         <AnimatedWave />
-      </div>
+        </div>
 
       {/* How It Works Section */}
       <section id="process" className="relative z-10 pt-8">
@@ -183,7 +146,7 @@ export default function Home() {
                 className="flex justify-center mb-12"
                 variants={fadeInUp}
               >
-                <div className="max-w-5xl w-full mr-32 overflow-hidden">
+                <div className="max-w-5xl w-full lg:mr-32 overflow-hidden">
                   <video
                     autoPlay
                     loop
@@ -196,12 +159,12 @@ export default function Home() {
                 </div>
               </motion.div>
 
-              <motion.h3
+              <motion.h2
                 className="text-4xl font-sans font-medium leading-none tracking-tight text-[#E5E6DA] mb-12"
                 variants={fadeInUp}
               >
                 Operational Workflow
-              </motion.h3>
+              </motion.h2>
 
               <motion.div
                 className="grid grid-cols-1 md:grid-cols-2 gap-6"
@@ -231,13 +194,11 @@ export default function Home() {
                 ].map((item, idx) => (
                   <motion.div
                     key={idx}
-                    role="button"
-                    data-cursor-color="#3B82F6"
-                    className="p-8 hover:bg-[#3B82F6]/30 hover:text-white transition-colors cursor-pointer"
+                    className="p-8 hover:bg-[#3B82F6]/30 hover:text-white transition-colors"
                     variants={staggerItem}
                   >
                     <div className="text-[10px] uppercase opacity-50 mb-4 font-mono">{item.step}</div>
-                    <h4 className="text-xl font-medium mb-3">{item.title}</h4>
+                    <h3 className="text-xl font-medium mb-3">{item.title}</h3>
                     <p className="text-sm opacity-70 leading-relaxed">{item.description}</p>
                   </motion.div>
                 ))}
@@ -264,12 +225,12 @@ export default function Home() {
             >
 
 
-              <motion.h3
+              <motion.h2
                 className="text-4xl font-sans font-medium leading-none tracking-tight text-[#E5E6DA] mb-12"
                 variants={fadeInUp}
               >
                 AI Intelligence Engine
-              </motion.h3>
+              </motion.h2>
 
               <motion.div
                 className="grid grid-cols-1 lg:grid-cols-2 gap-0 border border-[#E5E6DA]"
@@ -290,7 +251,7 @@ export default function Home() {
                     </div>
                     <div>
                       <div className="text-[10px] uppercase opacity-50 mb-1">Model</div>
-                      <div className="text-sm font-medium">gemini-2.0-flash-exp</div>
+                      <div className="text-sm font-medium">Gemini 2.5 Flash</div>
                     </div>
                   </div>
                 </motion.div>
@@ -301,7 +262,7 @@ export default function Home() {
                   variants={staggerItem}
                 >
                   <p className="text-sm opacity-70 leading-relaxed mb-6 flex-1">
-                    Processes identified components to generate detailed tactical intelligence reports on military equipment. After component recognition, our analysis engine evaluates mesh geometry, positioning, and tactical context to provide comprehensive threat assessments, capability analysis, and operational intelligence on each component's role in the weapons system.
+                    Processes identified components to generate detailed tactical intelligence reports on military equipment. After component recognition, our analysis engine evaluates mesh geometry, positioning, and tactical context to provide comprehensive threat assessments, capability analysis, and operational intelligence on each component&apos;s role in the weapons system.
                   </p>
                   <div className="pt-4 border-t border-[#E5E6DA] grid grid-cols-2 gap-4">
                     <div>
@@ -310,7 +271,7 @@ export default function Home() {
                     </div>
                     <div>
                       <div className="text-[10px] uppercase opacity-50 mb-1">Model</div>
-                      <div className="text-sm font-medium">GPT-4</div>
+                      <div className="text-sm font-medium">Structured AI Analysis</div>
                     </div>
                   </div>
                 </motion.div>
@@ -337,12 +298,12 @@ export default function Home() {
             >
 
 
-              <motion.h3
+              <motion.h2
                 className="text-4xl font-sans font-medium leading-none tracking-tight text-[#E5E6DA] mb-12"
                 variants={fadeInUp}
               >
                 Asset Management
-              </motion.h3>
+              </motion.h2>
 
               <motion.div
                 className="grid grid-cols-1 lg:grid-cols-2 gap-0 border border-[#E5E6DA]"
@@ -406,6 +367,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      </main>
 
       {/* Footer */}
       <footer id="visualize" className="relative z-10">
@@ -428,19 +390,12 @@ export default function Home() {
                   <div className="flex flex-col gap-2">
                     {[
                       { name: 'Protocol', href: '#process' },
-                      { name: 'Intelligence', href: '#metrics' },
-                      { name: 'Systems', href: '#integrations' },
+                      { name: 'Intelligence', href: '#integrations' },
+                      { name: 'Assets', href: '#upload-export' },
                     ].map((item) => (
                       <a
                         key={item.name}
                         href={item.href}
-                        onClick={(e) => {
-                          e.preventDefault();
-                          const element = document.querySelector(item.href);
-                          if (element) {
-                            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }
-                        }}
                         className="text-xs opacity-70 hover:text-[#3B82F6] hover:opacity-100 transition-colors cursor-pointer"
                       >
                         {item.name}
@@ -455,7 +410,12 @@ export default function Home() {
                     <Link href="/dashboard" className="text-xs opacity-70 hover:text-[#3B82F6] hover:opacity-100 transition-colors">
                       Dashboard
                     </Link>
-                    <a href="#" className="text-xs opacity-70 hover:text-[#3B82F6] hover:opacity-100 transition-colors">
+                    <a
+                      href="https://github.com/htvarkali/Seacure#readme"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs opacity-70 hover:text-[#3B82F6] hover:opacity-100 transition-colors"
+                    >
                       Documentation
                     </a>
                     <a href="https://github.com/htvarkali/Seacure" target="_blank" rel="noopener noreferrer" className="text-xs opacity-70 hover:text-[#3B82F6] hover:opacity-100 transition-colors">
@@ -474,53 +434,6 @@ export default function Home() {
         </div>
       </footer>
 
-      {/* Mobile Modal */}
-      {showMobileModal && (
-        <div className="lg:hidden fixed inset-0 z-50 flex items-center justify-center p-4">
-          {/* Backdrop */}
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setShowMobileModal(false)}
-          />
-
-          {/* Modal Content */}
-          <div className="relative bg-[#0a0a0a] border-2 border-[#E5E6DA] p-8 max-w-sm w-full">
-            {/* Close Button */}
-            <button
-              onClick={() => setShowMobileModal(false)}
-              className="absolute top-4 right-4 w-8 h-8 border border-[#E5E6DA] flex items-center justify-center hover:bg-[#E5E6DA] hover:text-[#0a0a0a] transition-colors"
-            >
-              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            {/* Modal Header */}
-            <div className="flex items-center gap-2 mb-6">
-              <div className="w-1.5 h-1.5 bg-[#3B82F6]"></div>
-              <span className="text-[10px] uppercase tracking-wider">DEMO ACCESS</span>
-            </div>
-
-            {/* Modal Title */}
-            <h3 className="text-2xl font-sans font-medium leading-none tracking-tight text-[#E5E6DA] mb-4">
-              TACTICAL DISPLAY<br />REQUIRED
-            </h3>
-
-            {/* Modal Message */}
-            <p className="text-sm opacity-70 leading-relaxed mb-6">
-              For optimal threat analysis and tactical visualization, access this platform on a desktop or tactical display system. Full intelligence features require larger screen real estate.
-            </p>
-
-            {/* Action Button */}
-            <button
-              onClick={() => setShowMobileModal(false)}
-              className="w-full px-6 py-3 bg-[#3B82F6] text-[#E5E6DA] text-[10px] uppercase font-bold hover:bg-[#E5E6DA] hover:text-[#0a0a0a] transition-colors"
-            >
-              GOT IT
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -88,12 +88,16 @@ OPENROUTER_API_KEY=your_openrouter_key
 SKETCHFAB_API_KEY=your_sketchfab_key
 
 # Optional
-OPENROUTER_MODEL=google/gemini-2.0-flash-exp:free
-NEXT_PUBLIC_PRODUCTION_DEMO=true
+OPENROUTER_MODEL=google/gemini-2.5-flash
+OPENROUTER_IMAGE_MODEL=google/gemini-2.5-flash-image
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_PRODUCTION_DEMO=true
 ```
 
-The landing page, 3D model catalogue, and Arctic simulation can run without external keys. Live AI analysis and Sketchfab requests require the corresponding credentials.
+The landing page, 3D model catalogue, Arctic simulation, Sketchfab search, and
+model details can run without external keys. Live AI analysis requires
+`OPENROUTER_API_KEY` and `NEXT_PUBLIC_PRODUCTION_DEMO=false`; Sketchfab
+download archives require `SKETCHFAB_API_KEY`.
 
 ## Commands
 
@@ -104,6 +108,7 @@ npm run dev
 npm run build
 npm start
 npm run lint
+npm run test:api
 ```
 
 ## Application Routes
@@ -117,6 +122,7 @@ npm run lint
 | `/api/search` | Sketchfab model search |
 | `/api/model` | Model retrieval |
 | `/api/download` | Downloadable model assets |
+| `/api/health` | Backend liveness check |
 
 ## Repository Layout
 
